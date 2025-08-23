@@ -27,7 +27,11 @@ import {
   Menu,
   Home, 
   Zap, 
-  Globe
+  Globe,
+  Plus,
+  Trash2,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 export default function DeveloperDashboard() { 
@@ -40,10 +44,50 @@ export default function DeveloperDashboard() {
   const [isMobile, setIsMobile] = useState(false);
   const [formData, setFormData] = useState({
     branch: 'main',
-    environment: 'production'
-  });
-  const [isDeploying, setIsDeploying] = useState(false);  
+    environment: 'production',
+    buildCommand: '',
+    startCommand: '',
+    outputDir: '',
+    nodeVersion: '',
+    installCommand: '',
+  }); 
+  const [isFetching, setIsFetching] = useState(false);  
+  const [isDeploying, setIsDeploying] = useState(false);
+  const [envVars, setEnvVars] = useState([
+    { id: 1, name: 'NODE_ENV', value: 'production', visible: false },
+    { id: 2, name: 'DATABASE_URL', value: 'postgres://user:pass@localhost:5432/db', visible: false }
+  ]);
+  const [newEnvVar, setNewEnvVar] = useState({ name: '', value: '' });
 
+  // Environment Variables Functions
+  const addEnvVar = () => {
+    if (newEnvVar.name.trim() && newEnvVar.value.trim()) {
+      const newVar = {
+        id: Date.now(),
+        name: newEnvVar.name.trim(),
+        value: newEnvVar.value.trim(),
+        visible: false
+      };
+      setEnvVars([...envVars, newVar]);
+      setNewEnvVar({ name: '', value: '' });
+    }
+  };
+
+  const removeEnvVar = (id) => {
+    setEnvVars(envVars.filter(env => env.id !== id));
+  };
+
+  const toggleEnvVisibility = (id) => {
+    setEnvVars(envVars.map(env => 
+      env.id === id ? { ...env, visible: !env.visible } : env
+    ));
+  };
+
+  const updateEnvVar = (id, field, value) => {
+    setEnvVars(envVars.map(env => 
+      env.id === id ? { ...env, [field]: value } : env
+    ));
+  };
  
   // Detect screen size
   useEffect(() => {
@@ -65,7 +109,8 @@ export default function DeveloperDashboard() {
 
 
   //fetch repos from connected github
- const fetchRepos = async () => {
+ const fetchRepos = async () => { 
+  setIsFetching(true);
 const query = `
   query GetRepos($first: Int!) {
     repositories(first: $first) {
@@ -96,96 +141,142 @@ const query = `
     }),
   });
 
-  const json = await res.json();
+  const json = await res.json();  
 
   if (json.errors) {
-    console.error(json.errors);
+    console.error(json.errors); 
+      setIsFetching(false);
     return;
   }
 
   console.log(json.data.repositories); 
   setMyRepos(json.data.repositories);
   await new Promise(resolve => setTimeout(resolve, 3000));
-  setShowGithubModal(true);
+  setShowGithubModal(true); 
+   setIsFetching(false);
 };
 
 
-  const handleSubmit = () => {
-    if (!selectedRepo) return;
+
+//Handle deployment Here
+const handleSubmit = async (e) => {
+   e.preventDefault();
+ //check if the requred fields are not empty   
+if (
+    !formData.branch.trim() ||
+    !formData.environment.trim() ||
+    !formData.startCommand.trim() ||
+    !formData.outputDir.trim() ||
+    !formData.nodeVersion.trim() ||
+    !formData.installCommand.trim()
+  ) {
+    alert("⚠️ Please fill in all required fields before submitting.");
+    return;
+  } 
+ 
+
+   // validate envVars (optional overall, but if present, both fields must be filled)
+  for (let env of envVars) {
+    if ((!env.name.trim() && env.value.trim()) || (env.name.trim() && !env.value.trim())) {
+      alert("⚠️ Each environment variable must have both name and value.");
+      return;
+    }
+  } 
+
+  // combine everything into one payload
+const payload = {
+  ...formData,
+  envVars: envVars.map(({ id, visible, ...rest }) => rest),
+};
+
+
+
+  try { 
     setIsDeploying(true);
-    setTimeout(() => {
-      setIsDeploying(false);
-      setShowGithubModal(false);
-    }, 3000);
-  };
+    console.log("🚀 Deployment payload:", payload);
+    const res = await fetch("/api/deploy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await res.json();
+    console.log("Deployment started:", data);
+  } catch (err) {
+    console.error("Deployment failed", err);
+  } finally {
+    setIsDeploying(false);
+  }
+};
+
 
   const toggleMobileMenu = () => {
     setIsMobileMenuOpen(!isMobileMenuOpen);
   };
 
-  // GitHub repositories dummy data
-  const githubRepos = [
-    {
-      id: 1,
-      name: 'portfolio-website',
-      description: 'Modern portfolio built with Next.js and Tailwind CSS',
-      language: 'TypeScript',
-      stars: 24,
-      lastUpdated: '2 days ago',
-      private: false,
-      defaultBranch: 'main'
-    },
-    {
-      id: 2,
-      name: 'e-commerce-api',
-      description: 'RESTful API for e-commerce platform with authentication',
-      language: 'Node.js',
-      stars: 15,
-      lastUpdated: '5 hours ago',
-      private: true,
-      defaultBranch: 'main'
-    },
-    {
-      id: 3,
-      name: 'react-dashboard',
-      description: 'Enterprise dashboard with real-time analytics',
-      language: 'React',
-      stars: 45,
-      lastUpdated: '1 week ago',
-      private: false,
-      defaultBranch: 'develop'
-    },
-    {
-      id: 4,
-      name: 'microservice-auth',
-      description: 'JWT authentication microservice with Redis caching',
-      language: 'Python',
-      stars: 8,
-      lastUpdated: '3 days ago',
-      private: true,
-      defaultBranch: 'main'
-    },
-    {
-      id: 5,
-      name: 'mobile-app-backend',
-      description: 'GraphQL backend for mobile application',
-      language: 'Go',
-      stars: 32,
-      lastUpdated: '1 day ago',
-      private: false,
-      defaultBranch: 'main'
-    },
-    {
-      id: 6,
-      name: 'data-pipeline',
-      description: 'ETL pipeline for processing large datasets',
-      language: 'Python',
-      stars: 67,
-      lastUpdated: '4 hours ago',
-      private: true,
-      defaultBranch: 'production'
-    }
-  ];
+  // // GitHub repositories dummy data
+  // const githubRepos = [
+  //   {
+  //     id: 1,
+  //     name: 'portfolio-website',
+  //     description: 'Modern portfolio built with Next.js and Tailwind CSS',
+  //     language: 'TypeScript',
+  //     stars: 24,
+  //     lastUpdated: '2 days ago',
+  //     private: false,
+  //     defaultBranch: 'main'
+  //   },
+  //   {
+  //     id: 2,
+  //     name: 'e-commerce-api',
+  //     description: 'RESTful API for e-commerce platform with authentication',
+  //     language: 'Node.js',
+  //     stars: 15,
+  //     lastUpdated: '5 hours ago',
+  //     private: true,
+  //     defaultBranch: 'main'
+  //   },
+  //   {
+  //     id: 3,
+  //     name: 'react-dashboard',
+  //     description: 'Enterprise dashboard with real-time analytics',
+  //     language: 'React',
+  //     stars: 45,
+  //     lastUpdated: '1 week ago',
+  //     private: false,
+  //     defaultBranch: 'develop'
+  //   },
+  //   {
+  //     id: 4,
+  //     name: 'microservice-auth',
+  //     description: 'JWT authentication microservice with Redis caching',
+  //     language: 'Python',
+  //     stars: 8,
+  //     lastUpdated: '3 days ago',
+  //     private: true,
+  //     defaultBranch: 'main'
+  //   },
+  //   {
+  //     id: 5,
+  //     name: 'mobile-app-backend',
+  //     description: 'GraphQL backend for mobile application',
+  //     language: 'Go',
+  //     stars: 32,
+  //     lastUpdated: '1 day ago',
+  //     private: false,
+  //     defaultBranch: 'main'
+  //   },
+  //   {
+  //     id: 6,
+  //     name: 'data-pipeline',
+  //     description: 'ETL pipeline for processing large datasets',
+  //     language: 'Python',
+  //     stars: 67,
+  //     lastUpdated: '4 hours ago',
+  //     private: true,
+  //     defaultBranch: 'production'
+  //   }
+  // ];
 
   const deployments = [
     { id: 1, repo: 'portfolio-website', status: 'success', time: '2 minutes ago', env: 'production', commits: 12, duration: '2m 14s' },
@@ -343,6 +434,26 @@ const query = `
           box-shadow: 0 20px 40px rgba(6, 182, 212, 0.3);
         }
 
+        .btn-danger {
+          background: linear-gradient(135deg, #EF4444, #DC2626);
+          transition: all 0.3s ease;
+        }
+
+        .btn-danger:hover {
+          background: linear-gradient(135deg, #DC2626, #B91C1C);
+          transform: translateY(-1px);
+        }
+
+        .btn-success {
+          background: linear-gradient(135deg, #10B981, #059669);
+          transition: all 0.3s ease;
+        }
+
+        .btn-success:hover {
+          background: linear-gradient(135deg, #059669, #047857);
+          transform: translateY(-1px);
+        }
+
         .nav-item-premium {
           transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
           position: relative;
@@ -393,6 +504,25 @@ const query = `
         .repo-card.selected {
           border-color: #06B6D4;
           background: linear-gradient(135deg, rgba(6, 182, 212, 0.05), rgba(6, 182, 212, 0.02));
+        }
+
+        .env-var-card {
+          transition: all 0.3s ease;
+          border-left: 3px solid transparent;
+        }
+
+        .env-var-card:hover {
+          border-left-color: #06B6D4;
+          transform: translateX(2px);
+        }
+
+        .env-input {
+          transition: all 0.3s ease;
+        }
+
+        .env-input:focus {
+          transform: translateY(-1px);
+          box-shadow: 0 4px 12px rgba(6, 182, 212, 0.15);
         }
 
         .pulse-dot {
@@ -671,8 +801,8 @@ const query = `
               </div>
 
               {/* Deployment Configuration */}
-              <div className={`w-full lg:w-80 ${isDarkMode ? 'bg-gray-700 border-gray-600' : 'bg-gray-50 border-gray-200'} border-l-0 lg:border-l border-t lg:border-t-0 p-4 sm:p-6`}>
-                <h3 className={`text-lg font-semibold mb-6 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
+             <div className={`pb-12 w-full lg:w-96 ${isDarkMode ? 'bg-gray-700 border-gray-600' : 'bg-gray-50 border-gray-200'} border-l-0 lg:border-l border-t lg:border-t-0 p-4 sm:p-6 h-[calc(100vh-100px)] overflow-y-auto scrollbar-hide`}>
+         <h3 className={`text-lg font-semibold mb-6 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
                   Deployment Configuration
                 </h3>
                 
@@ -741,6 +871,246 @@ const query = `
                             </span>
                           </label>
                         ))}
+                      </div>
+                    </div> 
+
+
+
+                    {/* building commands section */}  
+
+                    <div>
+  <label
+    className={`block text-sm font-semibold mb-3 ${
+      isDarkMode ? 'text-white' : 'text-gray-900'
+    }`}
+  >
+    Node.js Version
+  </label>
+
+  <select
+    value={formData.nodeVersion}
+    onChange={(e) => setFormData({ ...formData, nodeVersion: e.target.value })}
+    className={`w-full px-3 py-2 text-sm rounded-lg border focus:outline-none transition-all ${
+      isDarkMode 
+        ? 'bg-gray-700 border-gray-600 text-white focus:border-cyan-500' 
+        : 'bg-white border-gray-300 text-gray-900 focus:border-cyan-500'
+    }`}
+  >
+    <option value="18.x">18.x (Recommended)</option>
+    <option value="20.x">20.x (Latest)</option>
+    <option value="16.x">16.x (Legacy)</option>
+  </select>
+</div>  
+
+
+
+<div>
+  <label
+    className={`block text-sm font-semibold mb-3 ${
+      isDarkMode ? 'text-white' : 'text-gray-900'
+    }`}
+  >
+    Install Command
+  </label>
+
+  <input
+    type="text"
+    value={formData.installCommand}
+    onChange={(e) => setFormData({ ...formData, installCommand: e.target.value })}
+    placeholder="e.g. npm install, yarn install, pnpm install"
+    className={`w-full px-3 py-2 text-sm rounded-lg border focus:outline-none transition-all ${
+      isDarkMode 
+        ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-cyan-500' 
+        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-cyan-500'
+    }`}
+  />
+</div>
+
+
+
+       <div>
+<label
+  className={`block text-sm font-semibold mb-3 ${
+    isDarkMode ? 'text-white' : 'text-gray-900'
+  }`}
+>
+  Build Command (optional)
+  </label>
+
+  <input
+    type="text"
+    value={formData.buildCommand}
+    onChange={(e) => setFormData({ ...formData, buildCommand: e.target.value })}
+    placeholder="e.g. npm run build"
+    className={`w-full px-3 py-2 text-sm rounded-lg border focus:outline-none transition-all ${
+      isDarkMode 
+        ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-cyan-500' 
+        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-cyan-500'
+    }`}
+  />
+</div>
+
+<div>
+  <label
+  className={`block text-sm font-semibold mb-3 ${
+    isDarkMode ? 'text-white' : 'text-gray-900'
+  }`}
+>Start Command
+</label>
+
+  <input
+    type="text"
+    value={formData.startCommand}
+    onChange={(e) => setFormData({ ...formData, startCommand: e.target.value })}
+    placeholder="e.g. npm start"
+    className={`w-full px-3 py-2 text-sm rounded-lg border focus:outline-none transition-all ${
+      isDarkMode 
+        ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-cyan-500' 
+        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-cyan-500'
+    }`}
+  />
+</div>
+
+<div>
+  <label
+  className={`block text-sm font-semibold mb-3 ${
+    isDarkMode ? 'text-white' : 'text-gray-900'
+  }`}
+>
+  Output Directory
+  </label>
+
+  <input
+    type="text"
+    value={formData.outputDir}
+    onChange={(e) => setFormData({ ...formData, outputDir: e.target.value })}
+    placeholder="e.g. build or .next"
+    className={`w-full px-3 py-2 text-sm rounded-lg border focus:outline-none transition-all ${
+      isDarkMode 
+        ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-cyan-500' 
+        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-cyan-500'
+    }`}
+  />
+</div>
+
+                    
+
+                    {/* Environment Variables Section */}
+                    <div>
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="flex items-center space-x-2">
+                          <KeyRound className={`w-4 h-4 ${isDarkMode ? 'text-cyan-400' : 'text-cyan-600'}`} />
+                          <label className={`text-sm font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
+                            Environment Variables
+                          </label>
+                        </div>
+                        <span className={`text-xs px-2 py-1 rounded-full ${
+                          isDarkMode ? 'bg-gray-600 text-gray-300' : 'bg-gray-100 text-gray-600'
+                        }`}>
+                          {envVars.length} vars
+                        </span>
+                      </div>
+                      
+                      {/* Add New Environment Variable */}
+                      <div className={`p-4 rounded-xl border-2 border-dashed mb-4 ${
+                        isDarkMode ? 'border-gray-600 bg-gray-800/50' : 'border-gray-300 bg-gray-50/50'
+                      }`}>
+                        <div className="space-y-3">
+                          <input
+                            type="text"
+                            placeholder="Variable name (e.g., API_KEY)"
+                            value={newEnvVar.name}
+                            onChange={(e) => setNewEnvVar({...newEnvVar, name: e.target.value})}
+                            className={`env-input w-full px-3 py-2 text-sm rounded-lg border focus:outline-none transition-all ${
+                              isDarkMode 
+                                ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-cyan-500' 
+                                : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-cyan-500'
+                            }`}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Variable value"
+                            value={newEnvVar.value}
+                            onChange={(e) => setNewEnvVar({...newEnvVar, value: e.target.value})}
+                            className={`env-input w-full px-3 py-2 text-sm rounded-lg border focus:outline-none transition-all ${
+                              isDarkMode 
+                                ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-cyan-500' 
+                                : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-cyan-500'
+                            }`}
+                          />
+                          <button
+                            onClick={addEnvVar}
+                            disabled={!newEnvVar.name.trim() || !newEnvVar.value.trim()}
+                            className={`btn-success w-full px-3 py-2 rounded-lg text-white text-sm font-medium flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all`}
+                          >
+                            <Plus className="w-4 h-4" />
+                            <span>Add Variable</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Environment Variables List */}
+                      <div className="space-y-3 max-h-64 overflow-y-auto scrollbar-hide">
+                        {envVars.map((envVar) => (
+                          <div
+                            key={envVar.id}
+                            className={`env-var-card p-3 rounded-lg border ${
+                              isDarkMode ? 'bg-gray-800 border-gray-600' : 'bg-white border-gray-200'
+                            }`}
+                          >
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <input
+                                  type="text"
+                                  value={envVar.name}
+                                  onChange={(e) => updateEnvVar(envVar.id, 'name', e.target.value)}
+                                  className={`flex-1 px-2 py-1 text-xs font-mono rounded border focus:outline-none transition-all ${
+                                    isDarkMode 
+                                      ? 'bg-gray-700 border-gray-600 text-cyan-400 focus:border-cyan-500' 
+                                      : 'bg-gray-50 border-gray-300 text-cyan-700 focus:border-cyan-500'
+                                  }`}
+                                  placeholder="Variable name"
+                                />
+                                <button
+                                  onClick={() => removeEnvVar(envVar.id)}
+                                  className={`ml-2 p-1 rounded transition-colors ${
+                                    isDarkMode ? 'hover:bg-red-500/20 text-red-400' : 'hover:bg-red-50 text-red-600'
+                                  }`}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                              <div className="flex items-center space-x-2">
+                                <input
+                                  type={envVar.visible ? "text" : "password"}
+                                  value={envVar.value}
+                                  onChange={(e) => updateEnvVar(envVar.id, 'value', e.target.value)}
+                                  className={`flex-1 px-2 py-1 text-xs font-mono rounded border focus:outline-none transition-all ${
+                                    isDarkMode 
+                                      ? 'bg-gray-700 border-gray-600 text-white focus:border-cyan-500' 
+                                      : 'bg-gray-50 border-gray-300 text-gray-900 focus:border-cyan-500'
+                                  }`}
+                                  placeholder="Variable value"
+                                />
+                                <button
+                                  onClick={() => toggleEnvVisibility(envVar.id)}
+                                  className={`p-1 rounded transition-colors ${
+                                    isDarkMode ? 'hover:bg-gray-600 text-gray-400' : 'hover:bg-gray-200 text-gray-600'
+                                  }`}
+                                >
+                                  {envVar.visible ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                        
+                        {envVars.length === 0 && (
+                          <div className={`text-center py-8 ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
+                            <KeyRound className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                            <p className="text-xs">No environment variables added</p>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -972,10 +1342,18 @@ const query = `
 
                 <button
                   onClick={fetchRepos}
-                  className="btn-premium px-6 sm:px-8 py-3 sm:py-4 rounded-xl font-semibold text-white flex items-center space-x-3 mx-auto premium-shadow-lg min-h-[44px]"
-                >
-                  <Github className="w-5 h-5" />
+                  className="btn-premium px-6 sm:px-8 py-3 sm:py-4 rounded-xl font-semibold text-white flex items-center space-x-3 mx-auto premium-shadow-lg min-h-[44px]"> 
+                       {isFetching? (
+                        <>
+                          <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                          <span>Fetching...</span>
+                        </>
+                      ) : (
+                        <>
+                           <Github className="w-5 h-5" />
                   <span className="text-sm sm:text-base">Fetch Repo</span>
+                        </>
+                      )}
                 </button>
 
                 <div className={`mt-6 flex flex-col sm:flex-row items-center justify-center space-y-2 sm:space-y-0 sm:space-x-6 text-xs sm:text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
